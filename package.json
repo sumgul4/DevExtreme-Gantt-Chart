@@ -1,0 +1,17 @@
+{
+  "name": "blazorganttapp",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "dependencies": {
+    "devexpress-gantt": "^4.1.68",
+    "devextreme": "^25.2.6",
+    "devextreme-dist": "^25.2.6"
+  }
+}

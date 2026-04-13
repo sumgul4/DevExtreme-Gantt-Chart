@@ -1,0 +1,74 @@
+@page "/gantt"
+@inject IJSRuntime JSRuntime
+@using BlazorGanttApp.Models
+@* 
+   Dapper kullanarak veritabanından veri çekiyorsanız bu sayfaya ilgili servisinizi inject edebilirsiniz:
+   @inject IMyDapperService DapperService
+*@
+
+<div style="margin-bottom: 20px;">
+    <h2>Projelerim - Gantt Çizelgesi</h2>
+    <p>Bu ekran, DevExtreme Gantt bileşeninin internetsiz (offline) olarak Blazor Server üzerinde çalışmasını gösterir.</p>
+</div>
+
+@* Gantt bileşeninin render edileceği DOM elemanı *@
+<div id="dx-gantt-container" style="height: 600px; width: 100%;"></div>
+
+@* Eğer bu kodları mevcut projenize taşıyorsanız, aşağıdaki referansları _Host.cshtml veya App.razor içerisine head / body sonuna eklemelisiniz:
+    <link href="css/dx.light.css" rel="stylesheet" />
+    <link href="css/dx-gantt.css" rel="stylesheet" />
+    <script src="js/dx.all.js"></script>
+    <script src="js/dx-gantt.js"></script>
+    <script src="js/gantt-dx-interop.js"></script>
+*@
+
+@code {
+    private GanttDataPayload _ganttData;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // -----------------------------------------------------
+        // Dapper Veritabanı Çağrısı Örneği
+        // Normal şartlarda DapperService'iniz üzerinden DB sorgusu atacaksınız:
+        // var tasks = await DapperService.QueryAsync<GanttTask>("SELECT Id, ParentId, Title, Start, End, Progress FROM Tasks");
+        // var dependencies = await DapperService.QueryAsync<GanttDependency>("SELECT * FROM Dependencies");
+        // ...
+        // -----------------------------------------------------
+        
+        // Şimdilik test edebilmeniz için sahte (Mock) veriler üretiyoruz:
+        _ganttData = new GanttDataPayload
+        {
+            tasks = new[]
+            {
+                new GanttTask { id = 1, parentId = null, title = "Yazılım Geliştirme Süreci", start = DateTime.Today, end = DateTime.Today.AddDays(20), progress = 30 },
+                new GanttTask { id = 2, parentId = 1, title = "Veritabanı Tasarımı", start = DateTime.Today, end = DateTime.Today.AddDays(5), progress = 100 },
+                new GanttTask { id = 3, parentId = 1, title = "Backend (.NET 8 Dapper) Kodlama", start = DateTime.Today.AddDays(6), end = DateTime.Today.AddDays(15), progress = 10 },
+                new GanttTask { id = 4, parentId = 1, title = "Gantt Arayüzü", start = DateTime.Today.AddDays(10), end = DateTime.Today.AddDays(18), progress = 0 }
+            },
+            dependencies = new[]
+            {
+                new GanttDependency { id = 1, predecessorId = 2, successorId = 3, type = 0 }, // 0 = Finish to Start
+                new GanttDependency { id = 2, predecessorId = 3, successorId = 4, type = 0 }
+            },
+            resources = new[]
+            {
+                new GanttResource { id = 1, text = "Ahmet (Backend)", color = "#ff9a9a" },
+                new GanttResource { id = 2, text = "Ayşe (Frontend)", color = "#9ab6ff" }
+            },
+            resourceAssignments = new[]
+            {
+                new GanttResourceAssignment { id = 1, taskId = 3, resourceId = 1 },
+                new GanttResourceAssignment { id = 2, taskId = 4, resourceId = 2 }
+            }
+        };
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && _ganttData != null)
+        {
+            // JavaScript fonksiyonumuzu çağırarak DevExtreme Gantt'ı başlatıyoruz
+            await JSRuntime.InvokeVoidAsync("dxGanttInterop.init", "dx-gantt-container", _ganttData);
+        }
+    }
+}
