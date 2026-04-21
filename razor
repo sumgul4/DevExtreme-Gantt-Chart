@@ -1,0 +1,287 @@
+@page "/gantt"
+@page "/"
+
+@inject IJSRuntime JSRuntime
+@using System.Globalization
+@using STJ = System.Text.Json
+
+@* @layout EmptyLayout *@
+@* @inject IDataAccess _db *@
+@* @inject GlobalDegiskenler _global *@
+@* @inject NavigationManager _navigate *@
+
+<style>
+    /* Task Template Styles */
+    .custom-task {
+        display: flex;
+        height: 100%;
+        border-radius: 4px;
+        overflow: hidden;
+        position: relative;
+        color: white;
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    }
+
+    .custom-task-img-wrapper {
+        width: 45px;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(0,0,0,0.15);
+        flex-shrink: 0;
+    }
+
+    .custom-task-img {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        border: 2px solid rgba(255,255,255,0.3);
+        object-fit: cover;
+    }
+
+    .custom-task-wrapper {
+        padding: 5px 12px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        overflow: hidden;
+        flex-grow: 1;
+    }
+
+    .custom-task-title {
+        font-weight: 600;
+        font-size: 13px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        line-height: 1.2;
+    }
+
+    .custom-task-row {
+        font-size: 11px;
+        opacity: 0.85;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin-top: 2px;
+    }
+
+    .custom-task-progress {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        height: 5px;
+        background: rgba(255,255,255,0.45);
+        border-radius: 0 2px 2px 0;
+    }
+
+    .custom-task-initials {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: rgba(255,255,255,0.2);
+        border: 2px solid rgba(255,255,255,0.3);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: bold;
+        font-size: 12px;
+        color: white;
+    }
+
+    /* Demo Colors */
+    .custom-task-color-0 { background-color: #5c57c9; }
+    .custom-task-color-1 { background-color: #35b86b; }
+    .custom-task-color-2 { background-color: #f1ab4d; }
+    .custom-task-color-3 { background-color: #4db3f1; }
+    .custom-task-color-4 { background-color: #f14d4d; }
+    .custom-task-color-5 { background-color: #8e4df1; }
+
+    /* Fix for Gantt specific rendering */
+    .dx-gantt-task {
+        overflow: visible !important;
+    }
+</style>
+
+<div style="margin-bottom: 20px;">
+    <h2>Strateji İlerleme Durumu</h2>
+</div>
+
+@* Gantt bileşeninin render edileceği DOM elemanı *@
+<div id="dx-gantt-container" style="height: 800px; width: 100%;"></div>
+
+@code {
+    private GanttDataPayload _ganttData;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Şimdilik test edebilmeniz için sahte (Mock) veriler üretiyoruz:
+        var tasksList = new List<GanttTask>
+        {
+            //İnisiyatifler
+            new GanttTask { id = 1, parentId = 0, title = "Teftiş Kurulunun kurumsal değer katkısını ve etki alanlarını görünür kılan marka ve etki yönetim programının kurulması", start = DateTime.Parse("2026/01/01"), end = DateTime.Parse("2028/12/31"),  progress = 30, color = GetColorByLevel(0) },
+            new GanttTask { id = 2, parentId = 0, title = "Denetim sonuçlarının ilgili paydaşlara daha erken ve yapılandırılmış şekilde iletilmesini sağlayan iletişim modelinin oluşturulması",start = DateTime.Parse("2026/01/01"), end = DateTime.Parse("2028/12/31"), progress = 30 , color = "#eba749"},
+            //Aksiyonlar
+            new GanttTask { id = 3, parentId = 1, title = "Denetim ve danışmanlık faaliyetlerinden doğan katma değeri ve iyi uygulamaları içeren periyodik Etki Bülteni yayımlanması.", start = DateTime.Parse("2026/01/01"), end = DateTime.Parse("2028/12/31"), progress = 30, color = GetColorByLevel(1) },
+            new GanttTask { id = 4, parentId = 1, title = "İnceleme ve soruşturmalardan elde edilen dersleri içeren anonimleştirilmiş vaka notları kütüphanesinin oluşturulması ve düzenli içerik üretimi", start = DateTime.Parse("2026/01/01"), end = DateTime.Parse("2028/12/31"),  progress = 10, color = "#5089c7" },
+            new GanttTask { id = 5, parentId = 1, title = "Paydaş etkileşiminin artırılması ve geri bildirim mekanizmalarının çeşitlendirilmesi", start = DateTime.Parse("2026/01/01"), end = DateTime.Parse("2028/12/31"), progress = 10, color = "#5089c7" },
+            new GanttTask { id = 6, parentId = 1, title = "Paydaş memnuniyetinin (NPS) periyodik olarak ölçülmesi, analiz edilmesi ve iyileştirme aksiyonlarının izlenmesi", start = DateTime.Parse("2027/01/01"), end = DateTime.Parse("2028/12/31"), progress = 10, color = "#5089c7" },
+            new GanttTask { id = 7, parentId = 2, title = "Önemli hususların, nihai rapor tamamlanmadan önce sorumlu orta kademe yönetime yapılandırılmış ön bildirimlerle iletilmesi", start = DateTime.Parse("2026/01/01"), end = DateTime.Parse("2026/12/31"), progress = 30, color = "#5089c7" },
+            new GanttTask { id = 8, parentId = 2, title = "Bulgu istatistiklerinin ilgili yöneticilere iletim süresini kısaltacak otomatik bildirim ve uyarı mekanizmasının kurulması", start = DateTime.Parse("2027/01/01"), end = DateTime.Parse("2028/12/31"), progress = 30, color = "#5089c7" },
+            new GanttTask { id = 9, parentId = 2, title = "Paydaşlara yönelik self-service dashboard’ların geliştirilmesi", start = DateTime.Parse("2027/01/01"), end = DateTime.Parse("2028/12/31"), progress = 30, color = "#5089c7" },
+            new GanttTask { id = 10, parentId = 2, title = "Risk, kontrol ve bulguların bütüncül şekilde ele alındığı periyodik GRC ritim toplantılarının gerçekleştirilmesi", start = DateTime.Parse("2026/01/01"), end = DateTime.Parse("2026/12/31"), progress = 30, color = "#5089c7" },
+            //Projeler
+             new GanttTask { id = 11, parentId = 3, title = "OCR", start = DateTime.Parse("2026/01/01"), end = DateTime.Parse("2026/08/31"), progress = 30, color = GetColorByLevel(2) },
+             new GanttTask { id = 12, parentId = 4, title = "YOLO Image Recognition", start = DateTime.Parse("2026/01/01"), end = DateTime.Parse("2026/12/31"), progress = 20 , color = "#21914e"},
+             new GanttTask { id = 13, parentId = 4, title = "SigNet", start = DateTime.Parse("2027/01/01"), end = DateTime.Parse("2027/12/31"), progress = 0, color = "#21914e" },
+             new GanttTask { id = 14, parentId = 5, title = "Identify", start = DateTime.Parse("2026/01/01"), end = DateTime.Parse("2027/01/01"), progress = 10 , color = "#21914e"},
+             new GanttTask { id = 15, parentId = 6, title = "Network Analysis", start =DateTime.Parse("2027/01/01"), end = DateTime.Parse("2027/08/31"), progress = 20 , color = "#21914e"},
+             new GanttTask { id = 16, parentId = 7, title = "D3Shift", start = DateTime.Parse("2026/01/01"), end = DateTime.Parse("2027/01/01"), progress = 20, color = "#21914e" },
+             new GanttTask { id = 17, parentId = 9, title = "D3Whisper", start =DateTime.Parse("2027/01/01"), end = DateTime.Parse("2027/06/30"), progress = 0 , color = "#21914e"},
+             new GanttTask { id = 18, parentId = 9, title = "PerRisk", start =DateTime.Parse("2027/01/01"), end = DateTime.Parse("2027/08/31"), progress = 0 , color = "#21914e"}
+        };
+
+        _ganttData = new GanttDataPayload
+        {
+            tasks = tasksList.ToArray(),
+            dependencies = new[]
+            {
+                new GanttDependency { id = 1, predecessorId = 12, successorId = 13, type = 0 },
+                new GanttDependency { id = 2, predecessorId = 17, successorId = 18, type = 0 },
+                new GanttDependency { id = 3, predecessorId = 1, successorId = 3, type = 1 },
+                new GanttDependency { id = 4, predecessorId = 1, successorId = 4, type = 1 },
+                new GanttDependency { id = 5, predecessorId = 1, successorId = 5, type = 1 },
+                new GanttDependency { id = 6, predecessorId = 1, successorId = 6, type = 1 }
+            },
+            resources = new[]
+            {
+                new GanttResource { id = 1, text = "Ahmet Aktaş", color = "#bbc4be" },
+                new GanttResource { id = 2, text = "M. Esad Ünal", color = "#bbc4be" },
+                new GanttResource { id = 3, text = "Kadir Dündar", color = "#bbc4be" },
+                new GanttResource { id = 4, text = "Beyza Nur Özdemir", color = "#bbc4be" },
+                new GanttResource { id = 5, text = "Sümeyye Aygün", color = "#bbc4be" }
+            },
+            resourceAssignments = new[]
+            {
+                new GanttResourceAssignment { id = 1, taskId = 11, resourceId = 1 },
+                new GanttResourceAssignment { id = 2, taskId = 12, resourceId = 2 }
+            }
+        };
+
+        await Task.CompletedTask;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && _ganttData != null)
+        {
+            try
+            {
+                var dotNetRef = DotNetObjectReference.Create(this);
+                await JSRuntime.InvokeVoidAsync("dxGanttInterop.init", "dx-gantt-container", _ganttData, dotNetRef); 
+            }
+            catch(Exception e)
+            {
+                Console.WriteLine(e.Message);
+            }
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnTaskInserted(GanttTask task)
+    {
+        try
+        {
+            Console.WriteLine($"Yeni görev (Mock) eklendi.");
+            await Task.CompletedTask;
+        }
+       catch (Exception ex)
+       {
+           Console.WriteLine($"Görev eklenemedi: {ex.Message}");
+       }
+    }
+
+    [JSInvokable]
+    public async Task OnTaskUpdated(int taskId, STJ.JsonElement updatedValues)
+    {
+       try
+       {
+           Console.WriteLine($"Görev güncellendi.");
+           await Task.CompletedTask;
+       }
+       catch (Exception ex)
+       {
+           Console.WriteLine($"Görev güncellenemedi: {ex.Message}");
+       }
+    }
+
+    [JSInvokable]
+    public async Task OnTaskDeleted(int taskId)
+    {
+       try
+       {
+           Console.WriteLine("Görev silindi.");
+           await Task.CompletedTask;
+       }
+       catch (Exception ex)
+       {
+           Console.WriteLine($"Görev silinemedi: {ex.Message}");
+       }
+    }
+
+    public class GanttTask
+    {
+        public int id { get; set; }
+        public int? parentId { get; set; }
+        public string title { get; set; }
+        public DateTime start { get; set; }
+        public DateTime end { get; set; }
+        public int progress { get; set; }
+        public string color { get; set; }
+    }
+
+    public class GanttDependency
+    {
+        public int id { get; set; }
+        public int predecessorId { get; set; }
+        public int successorId { get; set; }
+        public int type { get; set; }
+    }
+
+    public class GanttResource
+    {
+        public int id { get; set; }
+        public string text { get; set; }
+        public string color { get; set; }
+    }
+
+    public class GanttResourceAssignment
+    {
+        public int id { get; set; }
+        public int taskId { get; set; }
+        public int resourceId { get; set; }
+    }
+
+    public class GanttDataPayload
+    {
+        public GanttTask[] tasks { get; set; }
+        public GanttDependency[] dependencies { get; set; }
+        public GanttResource[] resources { get; set; }
+        public GanttResourceAssignment[] resourceAssignments { get; set; }
+    }
+
+    private static readonly Dictionary<int, string> LevelColors = new()
+    {
+       { 0, "#eba749" },   
+       { 1, "#5089c7" },   
+       { 2, "#21914e" },   
+       { 3, "#8BC34A"}
+    };
+
+    private string GetColorByLevel(int level)
+    {
+        return LevelColors.TryGetValue(level, out var c) ? c : "#888888";
+    }
+}
