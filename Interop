@@ -1,0 +1,185 @@
+window.dxGanttInterop = {
+    init: function (element, data, dotNetRef) {
+        // EKLENEN KISIM: Eğer Blazor bize ID'yi string olarak gönderdiyse onu DOM'da bul.
+        if (typeof element === 'string') {
+            element = document.getElementById(element);
+        }
+
+        // DevExtreme without jQuery
+        if (!element) {
+            console.error("Gantt container element not found!");
+            return;
+        }
+
+        // Initialize Gantt widget
+        new DevExpress.ui.dxGantt(element, {
+            tasks: {
+                dataSource: data.tasks,
+                keyExpr: "id",
+                parentIdExpr: "parentId",
+                startExpr: "start",
+                endExpr: "end",
+                progressExpr: "progress",
+                titleExpr: "title",
+                colorExpr: "color"
+            },
+            dependencies: {
+                dataSource: data.dependencies,
+                keyExpr: "id",
+                predecessorIdExpr: "predecessorId",
+                successorIdExpr: "successorId",
+                typeExpr: "type"
+            },
+            resources: {
+                dataSource: data.resources,
+                keyExpr: "id",
+                textExpr: "text",
+                colorExpr: "color"
+            },
+            resourceAssignments: {
+                dataSource: data.resourceAssignments,
+                keyExpr: "id",
+                taskIdExpr: "taskId",
+                resourceIdExpr: "resourceId"
+            },
+            editing: {
+                enabled: true, // Allow user to edit tasks
+                allowTaskResourceUpdate: true
+            },
+            toolbar: {
+                items: [
+                    'undo',
+                    'redo',
+                    'separator',
+                    'collapseAll',
+                    'expandAll',
+                    'separator',
+                    'addTask',
+                    'deleteTask',
+                    'separator',
+                    'zoomIn',
+                    'zoomOut',
+                ],
+            },
+            columns: [{
+                dataField: "title",
+                caption: "Strateji",
+                width: 400,
+                cellTemplate: function (container, options) {
+                    var text = options.value ? options.value : "";
+                    container.text(text);
+                    container.attr("title", text); // Hover ile uzun metni görebilmek için
+                }
+            }, {
+                dataField: "start",
+                caption: "Başlama Tarihi",
+                dataType: "date"
+            }, {
+                dataField: "end",
+                caption: "Bitiş Tarihi",
+                dataType: "date"
+            }],
+            filterRow: {
+                visible: true
+            },
+            headerFilter: {
+                visible: true
+            },
+            stripLines: [{
+                title: 'Bugün',
+                start: new Date()
+            }],
+            
+            scaleType: "days",
+            taskListWidth: 500,
+            rowHeight: 60,
+            taskTitlePosition: 'outside',
+            showResources: true,
+
+            // --- TASK TEMPLATE INTEGRATION ---
+            taskContentTemplate: function(item, container) {
+                const resource = item.taskResources[0];
+                const taskId = item.taskData.id;
+                const colorIndex = taskId % 6;
+                const taskWidth = item.taskSize.width + "px";
+
+                // Main container
+                const customContainer = document.createElement('div');
+                customContainer.className = 'custom-task custom-task-color-' + colorIndex;
+                customContainer.style.width = taskWidth;
+
+                // Image Wrapper
+                const imgWrapper = document.createElement('div');
+                imgWrapper.className = 'custom-task-img-wrapper';
+                customContainer.appendChild(imgWrapper);
+
+                // Image element
+                const img = document.createElement('img');
+                img.className = 'custom-task-img';
+                
+                // Demo uses 'images/employees/01.png'. We'll use a local fallback.
+                const imgId = taskId < 10 ? '0' + taskId : taskId;
+                img.src = "images/employees/" + imgId + ".png";
+                
+                // Fallback mechanism: If image fails to load, show initials
+                img.onerror = function() {
+                    this.style.display = 'none';
+                    const initials = document.createElement('div');
+                    initials.className = 'custom-task-initials';
+                    initials.textContent = (resource ? resource.text : "T").split(" ").map(n => n[0]).join("").substring(0, 2);
+                    imgWrapper.appendChild(initials);
+                };
+                
+                img.alt = 'Resource Avatar';
+                imgWrapper.appendChild(img);
+
+                // Text Wrapper
+                const textWrapper = document.createElement('div');
+                textWrapper.className = 'custom-task-wrapper';
+                customContainer.appendChild(textWrapper);
+
+                // Title
+                const titleDiv = document.createElement('div');
+                titleDiv.className = 'custom-task-title';
+                titleDiv.textContent = item.taskData.title;
+                textWrapper.appendChild(titleDiv);
+
+                // Row/Resource Name
+                const rowDiv = document.createElement('div');
+                rowDiv.className = 'custom-task-row';
+                rowDiv.textContent = resource ? resource.text : '';
+                textWrapper.appendChild(rowDiv);
+
+                // Progress Bar
+                const progressDiv = document.createElement('div');
+                progressDiv.className = 'custom-task-progress';
+                progressDiv.style.width = parseFloat(item.taskData.progress || 0) + '%';
+                customContainer.appendChild(progressDiv);
+
+                // Return as DOM element or jQuery object (DevExtreme supports both)
+                container.appendChild(customContainer);
+                return customContainer;
+            },
+
+            // ─── CRUD EVENT'LERİ ───────────────────────────────────────────
+            onTaskInserted: function (e) {
+                var task = {
+                    id:       0,
+                    parentId: e.values.parentId ?? null,
+                    title:    e.values.title    ?? "Yeni Görev",
+                    start:    e.values.start    ?? new Date(),
+                    end:      e.values.end      ?? new Date(),
+                    progress: e.values.progress ?? 0,
+                    color:    e.values.color    ?? null
+                };
+                dotNetRef.invokeMethodAsync("OnTaskInserted", task);
+            },
+            onTaskUpdated: function (e) {
+                dotNetRef.invokeMethodAsync("OnTaskUpdated", e.key, e.values);
+            },
+            onTaskDeleted: function (e) {
+                dotNetRef.invokeMethodAsync("OnTaskDeleted", e.key);
+            }
+        });
+    }
+};
